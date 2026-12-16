@@ -1,0 +1,19 @@
+# Public BACKUP set (SPEC §F6): selectable after the game-specific set is done. Private sets go in private/flashcards/
+id: a1_begroetingen
+title: "Begroetingen (A1)"
+item: vvnl_geheugenrol_op_reis      # backup set for the same scroll
+order: 2
+required_understood: 2
+bonus: { skill: speechcraft, amount: 1 }
+consume: true
+terms:
+  - { nl: "goedemorgen", en: "good morning", zin: "Goedemorgen, hoe gaat het?" }
+  - { nl: "goedemiddag", en: "good afternoon", zin: "Goedemiddag, meneer." }
+  - { nl: "goedenavond", en: "good evening", zin: "Goedenavond allemaal!" }
+  - { nl: "tot ziens", en: "goodbye", zin: "Tot ziens, en bedankt!" }
+  - { nl: "dank je wel", en: "thank you", zin: "Dank je wel voor je hulp." }
+  - { nl: "alsjeblieft", en: "please / here you are", zin: "Een brood, alsjeblieft." }
+  - { nl: "graag gedaan", en: "you're welcome", zin: "Graag gedaan!" }
+  - { nl: "hoe heet je?", en: "what's your name?", zin: "Hallo, hoe heet je?" }
+  - { nl: "ik heet …", en: "my name is …", zin: "Ik heet Delilah." }
+  - { nl: "aangenaam", en: "nice to meet you", zin: "Aangenaam kennis te maken." }

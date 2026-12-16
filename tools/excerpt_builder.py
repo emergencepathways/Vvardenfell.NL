@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Vvardenfell.NL: build birthsign excerpts from a book the owner uploads (SPEC §F7, §5.4).
+
+PRIVATE PIPELINE: input and output live in private/ (gitignored). Never commit them.
+
+Step 1 (this script, `split`): EPUB or plain text → excerpts of about 150–300 words, cut at paragraph ends
+        → private/generated/excerpts.json  (questions empty)
+Step 2 (AI, e.g. Claude Code): fill in 3 multiple-choice questions per excerpt in Dutch, following
+        prompt_template() below → same JSON file with `questions` filled
+Step 3 (this script, `lua`): JSON → private/generated/excerpts.lua (loaded by the game)
+
+Usage:
+    python tools/excerpt_builder.py split private/books/mijnboek.epub
+    python tools/excerpt_builder.py lua
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "private" / "generated"
+JSON_OUT = OUT_DIR / "excerpts.json"
+LUA_OUT = OUT_DIR / "excerpts.lua"
+
+MIN_WORDS, MAX_WORDS = 150, 300
+
+
+def epub_paragraphs(path: Path) -> list[str]:
+    """Paragraphs in reading order (spine order from the OPF)."""
+    paras: list[str] = []
+    with zipfile.ZipFile(path) as z:
+        container = z.read("META-INF/container.xml").decode("utf-8", "replace")
+        opf_path = re.search(r'full-path="([^"]+)"', container).group(1)
+        opf = z.read(opf_path).decode("utf-8", "replace")
+        base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
+        manifest = dict(re.findall(r'<item[^>]*id="([^"]+)"[^>]*href="([^"]+)"', opf))
+        manifest.update({i: h for h, i in re.findall(r'<item[^>]*href="([^"]+)"[^>]*id="([^"]+)"', opf)})
+        for idref in re.findall(r'<itemref[^>]*idref="([^"]+)"', opf):
+            href = manifest.get(idref)
+            if not href:
+                continue
+            raw = z.read(base + href).decode("utf-8", "replace")
+            for p in re.findall(r"<p[^>]*>(.*?)</p>", raw, flags=re.S | re.I):
+                text = html.unescape(re.sub(r"<[^>]+>", "", p))
+                text = re.sub(r"\s+", " ", text).strip()
+                if text:
+                    paras.append(text)
+    return paras
+
+
+def text_paragraphs(path: Path) -> list[str]:
+    raw = path.read_text(encoding="utf-8")
+    return [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
+
+
+def pdf_paragraphs(path: Path) -> list[str]:
+    """Needs poppler-utils (`sudo apt install poppler-utils`) for `pdftotext`."""
+    import shutil, subprocess
+    if not shutil.which("pdftotext"):
+        sys.exit("PDF support needs pdftotext: sudo apt install poppler-utils")
+    raw = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True,
+                         text=True, check=True).stdout
+    raw = re.sub(r"-\n(\w)", r"\1", raw)               # re-join hyphenated line breaks
+    return [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
+
+
+def chunk(paras: list[str]) -> list[str]:
+    excerpts, cur, n = [], [], 0
+    for p in paras:
+        w = len(p.split())
+        if cur and n + w > MAX_WORDS and n >= MIN_WORDS:
+            excerpts.append("\n\n".join(cur))
+            cur, n = [], 0
+        cur.append(p)
+        n += w
+    if cur and n >= MIN_WORDS // 2:
+        excerpts.append("\n\n".join(cur))
+    return excerpts
+
+
+def prompt_template() -> str:
+    return (
+        "Schrijf voor elk fragment 3 meerkeuzevragen in het Nederlands over de inhoud. "
+        "Elke vraag heeft 4 opties met precies één juist antwoord (`answer` = index 1–4). "
+        "Vraag naar begrip (wie, wat, waarom), niet naar losse woorden. "
+        "Gebruik eenvoudiger Nederlands dan het fragment (niveau A2–B1). "
+        "Verzin niets wat niet in het fragment staat."
+    )
+
+
+def cmd_split(src: Path) -> None:
+    ext = src.suffix.lower()
+    paras = (epub_paragraphs(src) if ext == ".epub"
+             else pdf_paragraphs(src) if ext == ".pdf"
+             else text_paragraphs(src))
+    items = [{"index": i + 1, "source": src.name, "text": t, "questions": []}
+             for i, t in enumerate(chunk(paras))]
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    JSON_OUT.write_text(json.dumps({"prompt": prompt_template(), "excerpts": items},
+                                   ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{len(items)} excerpts → {JSON_OUT}")
+
+
+def lua_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def cmd_lua() -> None:
+    data = json.loads(JSON_OUT.read_text(encoding="utf-8"))
+    missing = [e["index"] for e in data["excerpts"] if len(e.get("questions", [])) != 3]
+    if missing:
+        sys.exit(f"Excerpts without 3 questions: {missing[:10]}{'…' if len(missing) > 10 else ''}")
+    out = ["-- GENERATED by tools/excerpt_builder.py — do not edit. PRIVATE: never commit.", "return {"]
+    for e in data["excerpts"]:
+        out.append(f"  {{ text = {lua_str(e['text'])}, questions = {{")
+        for q in e["questions"]:
+            opts = ", ".join(lua_str(o) for o in q["options"])
+            out.append(f"    {{ q = {lua_str(q['q'])}, options = {{ {opts} }}, answer = {int(q['answer'])} }},")
+        out.append("  } },")
+    out.append("}")
+    LUA_OUT.write_text("\n".join(out) + "\n", encoding="utf-8")
+    print(f"→ {LUA_OUT}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("split")
+    s.add_argument("source", type=Path)
+    sub.add_parser("lua")
+    args = ap.parse_args()
+    if args.cmd == "split":
+        cmd_split(args.source)
+    else:
+        cmd_lua()
+
+
+if __name__ == "__main__":
+    main()

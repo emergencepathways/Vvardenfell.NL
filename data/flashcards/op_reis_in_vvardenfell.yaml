@@ -1,0 +1,20 @@
+# Game-specific set: shown FIRST on the matching Geheugenrol (SPEC §F6).
+# After finishing it once, the player may choose backup sets (other files here, or private/flashcards/).
+id: op_reis_in_vvardenfell
+title: "Op reis in Vvardenfell (A1–A2)"
+item: vvnl_geheugenrol_op_reis
+order: 1
+required_understood: 2
+bonus: { skill: speechcraft, amount: 1 }
+consume: true
+terms:
+  - { nl: "de reis", en: "the journey", zin: "De reis naar Balmora duurt lang." }
+  - { nl: "het zwaard", en: "the sword", zin: "Mijn zwaard is kapot." }
+  - { nl: "het geld", en: "the money", zin: "Ik heb niet genoeg geld." }
+  - { nl: "de handelaar", en: "the merchant", zin: "De handelaar verkoopt brood en wijn." }
+  - { nl: "de tempel", en: "the temple", zin: "De tempel staat in het centrum van de stad." }
+  - { nl: "de storm", en: "the storm", zin: "Er komt een zware storm." }
+  - { nl: "gevaarlijk", en: "dangerous", zin: "De grotten zijn gevaarlijk." }
+  - { nl: "betalen", en: "to pay", zin: "Je moet eerst betalen." }
+  - { nl: "zoeken", en: "to look for", zin: "Ik zoek de herberg." }
+  - { nl: "de herberg", en: "the inn", zin: "We slapen vannacht in de herberg." }

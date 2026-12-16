@@ -1,0 +1,2 @@
+GLOBAL: scripts/vvnl/global.lua
+PLAYER: scripts/vvnl/player.lua

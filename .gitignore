@@ -1,0 +1,17 @@
+# Never commit: English game text, build output, private copyrighted material, personal exports
+work/
+plugin/*.omwaddon
+plugin/*.esp
+private/
+exports/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
